@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="robots" content="noindex" />
+  <title>White Elephant — ChatGPT Plus</title>
+
+  <!-- Minimalist Typography: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #000000;
+      color: #ffffff;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow: hidden;
+    }
+
+    /* Allow vertical scroll smoothly when expanded content is taller than small mobile viewports */
+    body {
+      overflow-y: auto;
+    }
+
+    /* Full-screen monochrome 3D background canvas */
+    #bg-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      display: block;
+      pointer-events: none;
+    }
+
+    /* Subtle radial vignette to keep center crisp */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.72) 100%);
+    }
+
+    /* Hairline monochrome card surface */
+    .mono-card {
+      background: rgba(8, 8, 8, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    /* Smooth stage transitions */
+    .stage {
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .stage-hidden {
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      position: absolute;
+    }
+
+    /* Minimal disclosure marker for collapsible details */
+    details summary::-webkit-details-marker {
+      display: none;
+    }
+    details[open] .details-chevron {
+      transform: rotate(180deg);
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25%, 75% { transform: translateX(-5px); }
+      50% { transform: translateX(5px); }
+    }
+    .shake {
+      animation: shake 0.28s ease;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-white selection:text-black">
+
+  <!-- 3D Monochrome Centerpiece Canvas -->
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <!-- =================================================================
+       INTRO VIDEO POPUP MODAL
+       Replace the <source> src below with your video filename or URL
+       (e.g. "intro.mp4" if uploaded next to index.html)
+       ================================================================= -->
+  <div
+    id="video-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/90 backdrop-blur-md p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Intro Video"
+  >
+    <div class="mono-card relative w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl">
+      <!-- Top Bar with Close / Skip -->
+      <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
+        <span class="font-mono text-[9px] tracking-[0.24em] text-[#888888] uppercase">
+          A Quick Message
+        </span>
+        <button
+          id="btn-close-video"
+          type="button"
+          class="font-mono text-[10px] tracking-[0.2em] text-white/80 hover:text-white uppercase cursor-pointer px-2 py-1"
+        >
+          Skip / Close ✕
+        </button>
+      </div>
+
+      <!-- Vertical Video Player (9:16) -->
+      <div class="relative w-full bg-black aspect-[9/16] max-h-[80vh] flex items-center justify-center">
+        <video
+          id="intro-video"
+          class="w-full h-full object-contain"
+          controls
+          playsinline
+          preload="metadata"
+        >
+          <!-- Replace "your-video.mp4" with your actual video file or direct MP4 URL -->
+          <source src="your-video.mp4" type="video/mp4" />
+          Your browser does not support the video tag.
+        </video>
+      </div>
+    </div>
+  </div>
+
+  <!-- Centered Minimalist Viewport -->
+  <main class="relative z-10 min-h-screen w-full flex flex-col items-center justify-center px-6 py-12">
+
+    <!-- =================================================================
+         INITIAL STATE (LOCKED)
+         ================================================================= -->
+    <section id="stage-locked" class="stage w-full max-w-sm flex flex-col items-center text-center">
+      <!-- Tiny Eyebrow -->
+      <p class="font-mono font-bold text-[10px] tracking-[0.28em] text-[#888888] uppercase mb-4">
+        HELLO NATANIA, WHITE ELEPHANT VICTIM
+      </p>
+
+      <!-- Clean Bold Title -->
+      <h1 class="text-4xl sm:text-5xl font-semibold tracking-[-0.03em] text-white mb-6">
+        CHATGPT PLUS
+      </h1>
+
+      <!-- Prominent One-Line White Elephant Warning -->
+      <p class="mb-10 w-full rounded-full border border-white/15 bg-black/50 px-4 py-2 font-mono text-[10px] leading-relaxed tracking-[0.06em] text-white/80">
+        Hold off until the stealing's over — once redeemed, the code locks to that account.
+      </p>
+
+      <!-- Single-line Passphrase Input + Minimal Button -->
+      <form id="unlock-form" class="w-full">
+        <div class="flex items-center border-b border-white/20 focus-within:border-white transition-colors pb-2">
+          <input
+            id="passphrase-input"
+            type="text"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            placeholder="PASSPHRASE"
+            aria-label="Passphrase"
+            class="w-full bg-transparent text-white placeholder:text-[#555555] font-mono text-xs tracking-[0.2em] uppercase outline-none"
+          />
+          <button
+            type="submit"
+            class="shrink-0 ml-3 font-mono text-[11px] font-medium tracking-[0.2em] text-white hover:text-[#888888] transition-colors uppercase cursor-pointer"
+          >
+            UNLOCK
+          </button>
+        </div>
+
+        <p id="error-msg" class="h-4 mt-3 font-mono text-[10px] tracking-[0.15em] text-white/60 uppercase opacity-0 transition-opacity">
+          INVALID PASSPHRASE
+        </p>
+      </form>
+    </section>
+
+    <!-- =================================================================
+         UNLOCKED STATE (REVEAL)
+         ================================================================= -->
+    <section id="stage-unlocked" class="stage stage-hidden w-full max-w-sm">
+      <div class="mono-card rounded-2xl p-6 sm:p-7">
+        <!-- Header -->
+        <div class="flex items-baseline justify-between mb-5 pb-4 border-b border-white/10">
+          <span class="font-mono text-[10px] tracking-[0.24em] text-[#888888] uppercase">
+            1 Month · $25
+          </span>
+          <span class="text-xs font-medium text-white tracking-tight">
+            ChatGPT Plus
+          </span>
+        </div>
+
+        <!-- Warning -->
+        <p class="mb-5 text-[11px] leading-relaxed text-white/75 border-l border-white/30 pl-3">
+          Hold off until the stealing's over — once redeemed, the code locks to that account.
+        </p>
+
+        <!-- Code & PIN -->
+        <div class="space-y-4 mb-6">
+          <!-- Code -->
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="font-mono text-[10px] tracking-[0.2em] text-[#888888] uppercase mb-1">
+                Code
+              </div>
+              <div id="gift-code" class="font-mono text-sm text-white tracking-[0.12em] truncate">
+                XXXX-XXXX-XXXX-XXXX
+              </div>
+            </div>
+            <button
+              type="button"
+              data-copy="gift-code"
+              class="copy-btn shrink-0 rounded-full border border-white/15 hover:border-white hover:bg-white hover:text-black px-3.5 py-1.5 font-mono text-[10px] tracking-[0.16em] text-white transition-all uppercase cursor-pointer"
+            >
+              Copy
+            </button>
+          </div>
+
+          <div class="border-t border-white/10"></div>
+
+          <!-- PIN -->
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <div class="font-mono text-[10px] tracking-[0.2em] text-[#888888] uppercase mb-1">
+                PIN
+              </div>
+              <div id="gift-pin" class="font-mono text-sm text-white tracking-[0.2em]">
+                XXXX
+              </div>
+            </div>
+            <button
+              type="button"
+              data-copy="gift-pin"
+              class="copy-btn shrink-0 rounded-full border border-white/15 hover:border-white hover:bg-white hover:text-black px-3.5 py-1.5 font-mono text-[10px] tracking-[0.16em] text-white transition-all uppercase cursor-pointer"
+            >
+              Copy
+            </button>
+          </div>
+        </div>
+
+        <!-- Redeem Link Button -->
+        <a
+          href="https://chatgpt.com/redeem"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="w-full flex items-center justify-center rounded-full bg-white text-black hover:bg-white/85 py-3 font-mono text-[11px] font-medium tracking-[0.18em] uppercase transition-colors"
+        >
+          Open chatgpt.com/redeem
+        </a>
+
+        <!-- Concise 3-Step Instructions -->
+        <ol class="mt-6 pt-5 border-t border-white/10 space-y-3 text-xs text-white/80">
+          <li class="flex gap-3">
+            <span class="font-mono text-[10px] text-[#888888] mt-0.5">01</span>
+            <span>Open <strong class="font-medium text-white">chatgpt.com/redeem</strong> in your phone browser and sign in.</span>
+          </li>
+          <li class="flex gap-3">
+            <span class="font-mono text-[10px] text-[#888888] mt-0.5">02</span>
+            <span>Copy and paste the card code and PIN above to add $25 to your wallet.</span>
+          </li>
+          <li class="flex gap-3">
+            <span class="font-mono text-[10px] text-[#888888] mt-0.5">03</span>
+            <span>In the browser, tap <strong class="font-medium text-white">Upgrade → Plus</strong> to apply your balance.</span>
+          </li>
+        </ol>
+
+        <!-- Safari / Chrome Fallback Note -->
+        <p class="mt-4 font-mono text-[10px] leading-relaxed text-[#888888]">
+          If the ChatGPT app opens instead, type chatgpt.com/redeem into Safari or Chrome.
+        </p>
+
+        <!-- Collapsible "Good to know" Section (closed by default) -->
+        <details class="mt-5 pt-4 border-t border-white/10 group">
+          <summary class="flex items-center justify-between cursor-pointer select-none font-mono text-[10px] tracking-[0.2em] text-[#888888] hover:text-white transition-colors uppercase">
+            <span>Good to know</span>
+            <svg class="details-chevron w-3.5 h-3.5 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
+            </svg>
+          </summary>
+
+          <div class="mt-4 space-y-3 text-[11px] leading-relaxed text-[#aaaaaa]">
+            <p><strong class="text-white font-medium">Checkout asks for a card?</strong> OpenAI may require one on file even if your balance covers it. Cancel on chatgpt.com before renewal if you don't want it to auto-renew.</p>
+            <p><strong class="text-white font-medium">After the month:</strong> With no card on file, you return to Free unless leftover balance covers renewal. Unused credit stays in your wallet.</p>
+            <p><strong class="text-white font-medium">Already have Plus?</strong> Web subscriptions use the balance on renewal. App Store or Google Play billing won't touch it.</p>
+            <p><strong class="text-white font-medium">Eligibility:</strong> US account billed in USD only. Redeemed balances can't be moved to another account.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Discreet Footer Setup / Encrypt Trigger -->
+  <footer class="fixed bottom-4 left-0 right-0 z-20 flex justify-center pointer-events-none">
+    <button
+      id="btn-open-setup"
+      type="button"
+      class="pointer-events-auto font-mono text-[9px] tracking-[0.26em] text-[#444444] hover:text-white/80 transition-colors uppercase cursor-pointer px-3 py-1"
+    >
+      Setup / Encrypt
+    </button>
+  </footer>
+
+  <!-- =================================================================
+       DISCREET SETUP / ENCRYPT MODAL (CLIENT-SIDE AES-GCM GENERATOR)
+       ================================================================= -->
+  <div
+    id="setup-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-md p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="setup-title"
+  >
+    <div class="mono-card w-full max-w-md rounded-2xl p-6 sm:p-7">
+      <div class="flex items-center justify-between pb-4 mb-5 border-b border-white/10">
+        <div>
+          <p class="font-mono text-[9px] tracking-[0.24em] text-[#888888] uppercase">
+            Host Tool · Local Only
+          </p>
+          <h2 id="setup-title" class="text-sm font-medium text-white mt-0.5">
+            Encrypt Gift Card
+          </h2>
+        </div>
+        <button
+          id="btn-close-setup"
+          type="button"
+          class="font-mono text-[10px] tracking-[0.2em] text-[#888888] hover:text-white uppercase cursor-pointer px-2 py-1"
+        >
+          Close
+        </button>
+      </div>
+
+      <p class="text-[11px] leading-relaxed text-[#aaaaaa] mb-5">
+        Generate an AES-GCM encrypted blob using PBKDF2 (100,000 iterations). Nothing leaves your browser. Paste the output into <code class="font-mono text-white">CONFIG.ENCRYPTED_PAYLOAD</code> inside <code class="font-mono text-white">index.html</code>.
+      </p>
+
+      <form id="encrypt-form" class="space-y-4">
+        <div>
+          <label for="setup-code" class="block font-mono text-[9px] tracking-[0.2em] text-[#888888] uppercase mb-1.5">
+            Real Card Number
+          </label>
+          <input
+            id="setup-code"
+            type="text"
+            required
+            autocomplete="off"
+            placeholder="1234-5678-9012-3456"
+            class="w-full bg-black/60 border border-white/15 focus:border-white rounded-lg px-3 py-2 font-mono text-xs text-white placeholder:text-[#444444] outline-none"
+          />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="setup-pin" class="block font-mono text-[9px] tracking-[0.2em] text-[#888888] uppercase mb-1.5">
+              Real PIN
+            </label>
+            <input
+              id="setup-pin"
+              type="text"
+              required
+              autocomplete="off"
+              placeholder="1234"
+              class="w-full bg-black/60 border border-white/15 focus:border-white rounded-lg px-3 py-2 font-mono text-xs text-white placeholder:text-[#444444] outline-none"
+            />
+          </div>
+          <div>
+            <label for="setup-pass" class="block font-mono text-[9px] tracking-[0.2em] text-[#888888] uppercase mb-1.5">
+              Passphrase
+            </label>
+            <input
+              id="setup-pass"
+              type="text"
+              required
+              autocomplete="off"
+              placeholder="STRONG-WORDS-2026"
+              class="w-full bg-black/60 border border-white/15 focus:border-white rounded-lg px-3 py-2 font-mono text-xs text-white placeholder:text-[#444444] outline-none"
+            />
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          class="w-full rounded-full bg-white text-black hover:bg-white/85 py-2.5 font-mono text-[10px] font-medium tracking-[0.2em] uppercase transition-colors cursor-pointer"
+        >
+          Generate Encrypted JSON
+        </button>
+      </form>
+
+      <!-- Encrypted Output Area -->
+      <div id="encrypt-output-wrap" class="hidden mt-5 pt-4 border-t border-white/10">
+        <div class="flex items-center justify-between mb-2">
+          <span class="font-mono text-[9px] tracking-[0.2em] text-[#888888] uppercase">
+            Paste into CONFIG.ENCRYPTED_PAYLOAD
+          </span>
+          <button
+            id="btn-copy-blob"
+            type="button"
+            class="rounded-full border border-white/20 hover:border-white hover:bg-white hover:text-black px-3 py-1 font-mono text-[9px] tracking-[0.16em] text-white uppercase transition-all cursor-pointer"
+          >
+            Copy
+          </button>
+        </div>
+        <textarea
+          id="encrypt-output"
+          readonly
+          rows="4"
+          class="w-full bg-black border border-white/15 rounded-lg p-3 font-mono text-[10px] leading-relaxed text-white/90 outline-none resize-none"
+        ></textarea>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * HOST CONFIGURATION
+     * Store ONLY encrypted ciphertext here — never plaintext card codes or PINs.
+     * Use the discreet "Setup / Encrypt" link at the bottom of the page to generate
+     * your real ENCRYPTED_PAYLOAD JSON blob with your chosen passphrase.
+     */
+    const CONFIG = {
+      ENCRYPTED_PAYLOAD: {
+  "v": 1,
+  "iter": 100000,
+  "salt": "l3CPEnGQs7BsEfE0u12bhw==",
+  "iv": "SJMhFgA3eRMQOe4H",
+  "ct": "mUb2L23XNJ38YBTfER9i/CH1p60smHL7zAtevA1feVdlkhvtHZAGmlkfiWg6JMBmzkeFsESxY8UmsRc6oHcYG8UReqwAT1Z8a7Ye"
+}
+    };
+
+    /* =====================================================================
+       WEB CRYPTO API HELPERS (PBKDF2 -> AES-256-GCM)
+       ===================================================================== */
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+
+    function bytesToBase64(bytes) {
+      let binary = '';
+      const arr = new Uint8Array(bytes);
+      for (let i = 0; i < arr.byteLength; i++) {
+        binary += String.fromCharCode(arr[i]);
+      }
+      return btoa(binary);
+    }
+
+    function base64ToBytes(b64) {
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    async function deriveKey(passphrase, salt, iterations) {
+      const iter = iterations || 100000;
+      const keyMaterial = await crypto.subtle.importKey(
+        'raw',
+        enc.encode(passphrase.trim()),
+        { name: 'PBKDF2' },
+        false,
+        ['deriveKey']
+      );
+      return crypto.subtle.deriveKey(
+        {
+          name: 'PBKDF2',
+          salt: salt,
+          iterations: iter,
+          hash: 'SHA-256'
+        },
+        keyMaterial,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    }
+
+    async function encryptGiftData(code, pin, passphrase) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const iter = 100000;
+      const key = await deriveKey(passphrase, salt, iter);
+      const plaintext = enc.encode(JSON.stringify({ code: code, pin: pin }));
+      const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, plaintext);
+      return {
+        v: 1,
+        iter: iter,
+        salt: bytesToBase64(salt),
+        iv: bytesToBase64(iv),
+        ct: bytesToBase64(ciphertext)
+      };
+    }
+
+    async function decryptGiftData(payload, passphrase) {
+      const salt = base64ToBytes(payload.salt);
+      const iv = base64ToBytes(payload.iv);
+      const ct = base64ToBytes(payload.ct);
+      const iter = payload.iter || 100000;
+      const key = await deriveKey(passphrase, salt, iter);
+      const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, ct);
+      return JSON.parse(dec.decode(decrypted));
+    }
+
+    /* =====================================================================
+       THREE.JS MONOCHROME WIREFRAME CENTERPIECE
+       ===================================================================== */
+    const canvas = document.getElementById('bg-canvas');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.z = 8.5;
+
+    const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    const group = new THREE.Group();
+    scene.add(group);
+
+    // Subtle slow-spinning abstract torus knot wireframe (crisp thin white/grey lines)
+    const knotGeo = new THREE.TorusKnotGeometry(1.75, 0.42, 128, 16, 2, 3);
+    const knotWire = new THREE.LineSegments(
+      new THREE.WireframeGeometry(knotGeo),
+      new THREE.LineBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.12
+      })
+    );
+    group.add(knotWire);
+
+    // Inner delicate icosahedron wireframe for layered depth
+    const icoWire = new THREE.LineSegments(
+      new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(1.05, 1)),
+      new THREE.LineBasicMaterial({
+        color: 0x888888,
+        transparent: true,
+        opacity: 0.18
+      })
+    );
+    group.add(icoWire);
+
+    // Gentle mouse reactivity
+    const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+    window.addEventListener('mousemove', function (e) {
+      mouse.tx = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.ty = -(e.clientY / window.innerHeight) * 2 + 1;
+    }, { passive: true });
+
+    window.addEventListener('touchmove', function (e) {
+      if (e.touches && e.touches.length > 0) {
+        mouse.tx = (e.touches[0].clientX / window.innerWidth) * 2 - 1;
+        mouse.ty = -(e.touches[0].clientY / window.innerHeight) * 2 + 1;
+      }
+    }, { passive: true });
+
+    window.addEventListener('resize', function () {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      mouse.x += (mouse.tx - mouse.x) * 0.04;
+      mouse.y += (mouse.ty - mouse.y) * 0.04;
+
+      knotWire.rotation.y += 0.0022;
+      knotWire.rotation.x += 0.0011;
+      icoWire.rotation.y -= 0.003;
+      icoWire.rotation.z += 0.0014;
+
+      group.rotation.y = mouse.x * 0.25;
+      group.rotation.x = -mouse.y * 0.2;
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      animate();
+      openVideoModal();
+    };
+
+    /* =====================================================================
+       INTRO VIDEO POPUP MODAL
+       ===================================================================== */
+    const videoModal = document.getElementById('video-modal');
+    const introVideo = document.getElementById('intro-video');
+    const btnCloseVideo = document.getElementById('btn-close-video');
+
+    function openVideoModal() {
+      if (!videoModal) return;
+      videoModal.classList.remove('hidden');
+      videoModal.classList.add('flex');
+      // Try autoplaying; most mobile browsers allow it only if muted
+      if (introVideo) {
+        introVideo.play().catch(function () {
+          // If autoplay with sound is blocked, the user can simply tap Play
+        });
+      }
+    }
+
+    function closeVideoModal() {
+      if (!videoModal) return;
+      if (introVideo) {
+        introVideo.pause();
+      }
+      videoModal.classList.add('hidden');
+      videoModal.classList.remove('flex');
+    }
+
+    if (btnCloseVideo) {
+      btnCloseVideo.addEventListener('click', closeVideoModal);
+    }
+    if (videoModal) {
+      videoModal.addEventListener('click', function (e) {
+        if (e.target === videoModal) closeVideoModal();
+      });
+    }
+    if (introVideo) {
+      introVideo.addEventListener('ended', closeVideoModal);
+    }
+
+    /* =====================================================================
+       UI INTERACTIONS
+       ===================================================================== */
+    const stageLocked = document.getElementById('stage-locked');
+    const stageUnlocked = document.getElementById('stage-unlocked');
+    const unlockForm = document.getElementById('unlock-form');
+    const input = document.getElementById('passphrase-input');
+    const errorMsg = document.getElementById('error-msg');
+    const giftCodeEl = document.getElementById('gift-code');
+    const giftPinEl = document.getElementById('gift-pin');
+
+    function reveal(code, pin) {
+      giftCodeEl.textContent = code;
+      giftPinEl.textContent = pin;
+      stageLocked.classList.add('stage-hidden');
+      stageUnlocked.classList.remove('stage-hidden');
+    }
+
+    function showError(msg) {
+      errorMsg.textContent = msg;
+      errorMsg.classList.remove('opacity-0');
+      unlockForm.classList.remove('shake');
+      void unlockForm.offsetWidth;
+      unlockForm.classList.add('shake');
+    }
+
+    unlockForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const passphrase = input.value.trim();
+      if (!passphrase) return;
+
+      if (!CONFIG.ENCRYPTED_PAYLOAD) {
+        showError('NO ENCRYPTED CARD SET — USE SETUP / ENCRYPT');
+        return;
+      }
+
+      try {
+        let data;
+        try {
+          data = await decryptGiftData(CONFIG.ENCRYPTED_PAYLOAD, passphrase);
+        } catch (innerErr) {
+          data = await decryptGiftData(CONFIG.ENCRYPTED_PAYLOAD, passphrase.toUpperCase());
+        }
+        errorMsg.classList.add('opacity-0');
+        reveal(data.code, data.pin);
+      } catch (err) {
+        showError('INVALID PASSPHRASE');
+      }
+    });
+
+    /* =====================================================================
+       DISCREET SETUP / ENCRYPT MODAL
+       ===================================================================== */
+    const setupModal = document.getElementById('setup-modal');
+    const btnOpenSetup = document.getElementById('btn-open-setup');
+    const btnCloseSetup = document.getElementById('btn-close-setup');
+    const encryptForm = document.getElementById('encrypt-form');
+    const encryptOutputWrap = document.getElementById('encrypt-output-wrap');
+    const encryptOutput = document.getElementById('encrypt-output');
+    const btnCopyBlob = document.getElementById('btn-copy-blob');
+
+    function openSetup() {
+      setupModal.classList.remove('hidden');
+      setupModal.classList.add('flex');
+    }
+
+    function closeSetup() {
+      setupModal.classList.add('hidden');
+      setupModal.classList.remove('flex');
+    }
+
+    btnOpenSetup.addEventListener('click', openSetup);
+    btnCloseSetup.addEventListener('click', closeSetup);
+    setupModal.addEventListener('click', function (e) {
+      if (e.target === setupModal) closeSetup();
+    });
+
+    encryptForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const code = document.getElementById('setup-code').value.trim();
+      const pin = document.getElementById('setup-pin').value.trim();
+      const pass = document.getElementById('setup-pass').value.trim();
+      if (!code || !pin || !pass) return;
+
+      const payload = await encryptGiftData(code, pin, pass);
+      encryptOutput.value = JSON.stringify(payload, null, 2);
+      encryptOutputWrap.classList.remove('hidden');
+    });
+
+    btnCopyBlob.addEventListener('click', function () {
+      encryptOutput.select();
+      try {
+        document.execCommand('copy');
+        btnCopyBlob.textContent = 'Copied';
+        setTimeout(function () { btnCopyBlob.textContent = 'Copy'; }, 1400);
+      } catch (err) {
+        btnCopyBlob.textContent = 'Error';
+      }
+    });
+
+    // One-click copy (uses document.execCommand for reliable iFrame compatibility)
+    document.querySelectorAll('.copy-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const id = btn.getAttribute('data-copy');
+        const text = document.getElementById(id).textContent.trim();
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          btn.textContent = 'Copied';
+          setTimeout(function () { btn.textContent = 'Copy'; }, 1400);
+        } catch (err) {
+          btn.textContent = 'Error';
+        }
+        document.body.removeChild(ta);
+      });
+    });
+  </script>
+</body>
+</html>
